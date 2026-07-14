@@ -94,11 +94,12 @@ function isAutoGuardEnabled(): boolean {
 
 export function classifyVisibleGitHubWrite(command: string): string | undefined {
 	const normalized = command.replace(/\\\s*\n/g, " ").replace(/\s+/g, " ").trim();
-	if (/\bgh\s+issue\s+comment\b/.test(normalized)) return "GitHub issue comment";
-	if (/\bgh\s+pr\s+comment\b/.test(normalized)) return "GitHub PR comment";
-	if (/\bgh\s+pr\s+review\b/.test(normalized)) return "GitHub PR review/comment";
-	if (/\bgh\s+api\b/.test(normalized) && /(?:\/comments\b|\/reviews\b|addComment|addPullRequestReview|addPullRequestReviewComment|submitPullRequestReview|addPullRequestReviewThreadReply)/.test(normalized)) {
-		return "GitHub API comment/review mutation";
+	if (/\bgh\s+issue\s+create\b/.test(normalized)) return "GitHub issue creation";
+	if (
+		/\bgh\s+api\b/.test(normalized) &&
+		/(?:\/pulls\/[^/]+\/comments\/[^/]+\/replies\b|addPullRequestReviewThreadReply)/.test(normalized)
+	) {
+		return "GitHub review reply";
 	}
 	return undefined;
 }
@@ -335,15 +336,15 @@ function authFailureMessage(result: ProcessResult): string {
 	return `gh auth failed: ${summarizeFailure(result)}`;
 }
 
-function botRoutingPrompt(status: GitHubBotStatus): string {
+export function botRoutingPrompt(status: GitHubBotStatus): string {
 	const botStatus = status.login
 		? `Bot GitHub identity is available as ${status.login} through gh_bot.`
 		: `gh_bot is installed but bot auth is not ready (${statusText(status)}). Use /gh-bot-auth before bot-attributed GitHub writes.`;
 	return [
 		"GitHub bot identity routing:",
 		`- ${botStatus}`,
-		"- For visible GitHub dialogue actions (issue comments, PR comments, review comments, review replies), use gh_bot instead of bash gh so attribution is the bot account.",
-		"- For read-only GitHub lookups, local git commits, pushes, branches, and normal coding operations, use existing tools/identity unless the user explicitly asks for bot attribution.",
+		"- Use gh_bot only when filing an issue, responding to a PR review comment, replying to GitHub content written by the user, or when the user explicitly requests bot attribution.",
+		"- For all other GitHub actions, including unsolicited comments or reviews, use existing tools and the user's normal identity.",
 		"- If the user explicitly asks to act as themselves/personally, do not use gh_bot.",
 	].join("\n");
 }
@@ -429,11 +430,11 @@ export default function githubBotExtension(pi: ExtensionAPI): void {
 		name: "gh_bot",
 		label: "GitHub Bot",
 		description:
-			"Run GitHub CLI as the isolated bot identity. Use for GitHub issue/PR comments, review comments, replies, and other visible GitHub actions that should come from the bot account. Args are gh arguments without the leading 'gh'.",
-		promptSnippet: "Run GitHub CLI as the bot identity for issue/PR comments, review comments, and replies.",
+			"Run GitHub CLI as the isolated bot identity. Use only to file issues, respond to PR review comments, reply to GitHub content written by the user, or when the user explicitly requests bot attribution. Args are gh arguments without the leading 'gh'.",
+		promptSnippet: "Run GitHub CLI as the bot identity for issue filing and requested/reply dialogue only.",
 		promptGuidelines: [
-			"Use gh_bot instead of bash gh when creating GitHub issue comments, PR review comments, review replies, or other visible GitHub actions that should appear from the bot account.",
-			"Do not use gh_bot for local Git commands or authentication; use /gh-bot-auth when bot auth is missing.",
+			"Use gh_bot only when filing an issue, responding to a PR review comment, replying to GitHub content written by the user, or when the user explicitly requests bot attribution.",
+			"Do not use gh_bot for unsolicited comments/reviews, local Git commands, or authentication; use the normal identity or /gh-bot-auth as appropriate.",
 		],
 		parameters: Type.Object({
 			args: Type.Array(Type.String(), { description: "Arguments to pass to gh, excluding the leading gh." }),

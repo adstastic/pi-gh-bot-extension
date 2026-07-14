@@ -6,7 +6,7 @@ A "bot identity" means a separate GitHub user account that you provision yoursel
 
 ## Philosophy
 
-This package is for visible GitHub actions where attribution matters: issue comments, PR comments, review replies, bot-to-human dialogue, and future async workflows. The bot is an ordinary GitHub account, so GitHub permissions work exactly like any other user: add it as a collaborator or org member where you want it to comment.
+This package is for selected GitHub actions where bot attribution matters: filing issues, responding to PR review comments, replying to GitHub content written by the user, and actions explicitly requested as the bot. Other GitHub work stays on the user's normal identity. The bot is an ordinary GitHub account, so GitHub permissions work exactly like any other user: add it as a collaborator or org member where it should act.
 
 By default it does **not** force all Pi shell commands to use the bot. Your normal `bash`/`gh`/`git` usage can stay as you. The extension adds an explicit `gh_bot` tool that the agent should use when a GitHub action should appear from the bot account.
 
@@ -16,8 +16,8 @@ By default it does **not** force all Pi shell commands to use the bot. Your norm
   - default: `~/.config/gh-bot`
   - override: `PI_GH_BOT_CONFIG_DIR=/path/to/config`
 - Adds `gh_bot` tool for running `gh` with bot `GH_CONFIG_DIR`.
-- Adds automatic prompt guidance so Pi uses `gh_bot` for visible GitHub dialogue actions.
-- Adds a bash guard that blocks common `gh` comment/review commands and tells Pi to retry with `gh_bot`.
+- Adds automatic prompt guidance so Pi uses `gh_bot` only for issue filing, replies to review/user-written content, and explicit bot requests.
+- Adds a bash guard that redirects mechanically identifiable bot-default actions (`gh issue create` and review-thread reply APIs) to `gh_bot`.
 - Removes token env vars from `gh_bot` calls so `GH_CONFIG_DIR` auth wins:
   - `GH_TOKEN`
   - `GITHUB_TOKEN`
@@ -37,10 +37,10 @@ Runs GitHub CLI as the bot identity. Args are `gh` args without the leading `gh`
 
 Use cases:
 
-- Create issue comments as bot.
+- File issues as bot.
 - Reply to PR review comments as bot.
-- Leave PR review comments as bot.
-- Run visible GitHub actions where attribution should be bot, not you.
+- Reply to GitHub content written by the user.
+- Run another GitHub action when the user explicitly requests bot attribution.
 
 Examples of underlying commands the tool can run:
 
@@ -56,21 +56,19 @@ Normal shell `gh` remains your existing identity unless you choose otherwise.
 
 On install, the extension changes Pi behavior in three ways:
 
-1. **Tool guidance**: `gh_bot` advertises itself as the right tool for issue comments, PR comments, review comments, and review replies.
-2. **Per-turn prompt note**: every user turn gets a short routing rule: use `gh_bot` for visible GitHub dialogue; use normal tools for read-only lookups, local Git, commits, pushes, and ordinary coding.
-3. **Bash guard**: if the model tries common visible write commands through `bash`, the extension blocks the call and tells the model to retry with `gh_bot`.
+1. **Tool guidance**: `gh_bot` advertises its narrow policy: file issues, respond to review comments, reply to user-written GitHub content, or honor an explicit bot request.
+2. **Per-turn prompt note**: every user turn gets that routing rule; all other GitHub actions use normal tools and identity.
+3. **Bash guard**: if the model tries a mechanically identifiable bot-default action through `bash`, the extension blocks the call and tells the model to retry with `gh_bot`.
 
 Guarded bash patterns include:
 
 ```bash
-gh issue comment ...
-gh pr comment ...
-gh pr review ...
-gh api .../comments ...
-gh api .../reviews ...
+gh issue create ...
+gh api .../pulls/.../comments/.../replies ...
+gh api graphql ...addPullRequestReviewThreadReply...
 ```
 
-This keeps synchronous coding ergonomic: commits, pushes, branch work, read-only `gh`, and shell usage stay as your normal identity. Bot identity is reserved for places where GitHub attribution helps readers distinguish bot dialogue from human dialogue.
+Whether a general issue/PR comment replies to user-written content depends on conversation context, so prompt guidance—not a broad shell block—routes those cases. Unsolicited comments and reviews stay on the user's identity.
 
 If you explicitly want to comment/review as yourself, either ask Pi to use normal `gh` as you or disable the guard:
 
@@ -187,7 +185,7 @@ Disable automatic bash guard:
 PI_GH_BOT_AUTO_GUARD=0 pi
 ```
 
-The guard only targets common visible GitHub write commands, such as `gh issue comment`, `gh pr comment`, `gh pr review`, and comment/review API calls. Normal read-only `gh`, shell commands, and Git commands are not blocked.
+The guard targets issue creation and review-thread reply commands. Context-dependent replies use prompt guidance. Normal comments/reviews, read-only `gh`, shell commands, and Git commands are not blocked unless the user explicitly requests bot attribution.
 
 ## Manual auth equivalent
 

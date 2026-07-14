@@ -179,22 +179,36 @@ test(
 );
 
 test(
-	"visible GitHub write classification targets comments and reviews",
+	"bot-default classification is limited to issue creation and review replies",
 	restoreEnvAfter(() => {
-		assert.equal(extension.classifyVisibleGitHubWrite("gh issue comment 1 --body hi"), "GitHub issue comment");
-		assert.equal(extension.classifyVisibleGitHubWrite("gh pr comment 2 --body hi"), "GitHub PR comment");
-		assert.equal(extension.classifyVisibleGitHubWrite("gh pr review 2 --comment --body hi"), "GitHub PR review/comment");
+		assert.equal(extension.classifyVisibleGitHubWrite("gh issue create --title bug --body details"), "GitHub issue creation");
 		assert.equal(
-			extension.classifyVisibleGitHubWrite("gh api repos/o/r/issues/1/comments -f body=hi"),
-			"GitHub API comment/review mutation",
+			extension.classifyVisibleGitHubWrite("gh api repos/o/r/pulls/2/comments/3/replies -f body=hi"),
+			"GitHub review reply",
 		);
+		assert.equal(
+			extension.classifyVisibleGitHubWrite("gh api graphql -f query=addPullRequestReviewThreadReply"),
+			"GitHub review reply",
+		);
+		assert.equal(extension.classifyVisibleGitHubWrite("gh issue comment 1 --body hi"), undefined);
+		assert.equal(extension.classifyVisibleGitHubWrite("gh pr comment 2 --body hi"), undefined);
+		assert.equal(extension.classifyVisibleGitHubWrite("gh pr review 2 --comment --body hi"), undefined);
+		assert.equal(extension.classifyVisibleGitHubWrite("gh api repos/o/r/issues/1/comments -f body=hi"), undefined);
 		assert.equal(extension.classifyVisibleGitHubWrite("gh pr view 2 --json title"), undefined);
 		assert.equal(extension.classifyVisibleGitHubWrite("git commit -m hi"), undefined);
 	}),
 );
 
+test("routing prompt limits bot use to filing and replies", () => {
+	const prompt = extension.botRoutingPrompt({ configDir: "/tmp/gh-bot", login: "gy0ska" });
+	assert.match(prompt, /only when filing an issue/);
+	assert.match(prompt, /responding to a PR review comment/);
+	assert.match(prompt, /replying to GitHub content written by the user/);
+	assert.match(prompt, /all other GitHub actions/);
+});
+
 test(
-	"bash guard blocks visible gh comments and points to gh_bot",
+	"bash guard blocks bot-default actions and points to gh_bot",
 	restoreEnvAfter(async () => {
 		delete process.env.PI_GH_BOT_AUTO_GUARD;
 		const handlers = {};
@@ -207,15 +221,19 @@ test(
 		});
 
 		const result = await handlers.tool_call(
-			{ toolName: "bash", input: { command: "gh issue comment 1 --body hi" } },
+			{ toolName: "bash", input: { command: "gh issue create --title bug --body details" } },
 			{},
 		);
 		assert.equal(result.block, true);
 		assert.match(result.reason, /gh_bot/);
+		assert.equal(
+			await handlers.tool_call({ toolName: "bash", input: { command: "gh issue comment 1 --body hi" } }, {}),
+			undefined,
+		);
 
 		process.env.PI_GH_BOT_AUTO_GUARD = "0";
 		const disabled = await handlers.tool_call(
-			{ toolName: "bash", input: { command: "gh issue comment 1 --body hi" } },
+			{ toolName: "bash", input: { command: "gh issue create --title bug --body details" } },
 			{},
 		);
 		assert.equal(disabled, undefined);

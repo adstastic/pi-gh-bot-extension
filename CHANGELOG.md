@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Limit automatic bot routing to issue filing, PR review replies, replies to user-written GitHub content, and explicit bot requests.
+- Stop redirecting unsolicited issue/PR comments and reviews to the bot identity.
+
 ## 0.1.0
 
 - Add explicit `gh_bot` tool for GitHub issue/PR comments, review replies, and other visible GitHub actions that should come from the bot account.
